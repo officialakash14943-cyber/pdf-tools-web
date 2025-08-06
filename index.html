@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PDF Tools</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      text-align: center;
+      padding: 20px;
+      background: #f9f9f9;
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 10px 20px;
+      margin: 10px;
+      background-color: #4CAF50;
+      color: white;
+      font-weight: bold;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      background-color: #45a049;
+    }
+
+    #outputText {
+      margin-top: 20px;
+      padding: 15px;
+      border: 1px solid #ccc;
+      border-radius: 10px;
+      background: white;
+      max-height: 300px;
+      overflow-y: auto;
+      text-align: left;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    label {
+      cursor: pointer;
+    }
+
+    textarea {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>📄 PDF Tools</h2>
+
+  <!-- PDF to Text -->
+  <label for="pdfFile" class="btn">📂 Select PDF</label>
+  <input type="file" id="pdfFile" accept="application/pdf" />
+  <div id="outputText">Converted text will appear here...</div>
+  <button class="btn" onclick="copyText()">📋 Copy All</button>
+  <button class="btn" onclick="downloadText()">⬇️ Download Text</button>
+
+  <br><br>
+
+  <!-- Image to PDF -->
+  <label for="imageFiles" class="btn">🖼️ Select Images</label>
+  <input type="file" id="imageFiles" accept="image/*" multiple />
+  <button class="btn" onclick="generatePDF()">📥 Download PDF</button>
+
+  <textarea id="hiddenText"></textarea>
+
+  <!-- Scripts -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.14.305/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    // PDF to Text
+    document.getElementById('pdfFile').addEventListener('change', function (e) {
+      const file = e.target.files[0];
+      if (!file || file.type !== 'application/pdf') {
+        alert('Please upload a valid PDF.');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function () {
+        const typedarray = new Uint8Array(this.result);
+        pdfjsLib.getDocument(typedarray).promise.then(function (pdf) {
+          let pages = [];
+          for (let i = 1; i <= pdf.numPages; i++) {
+            pages.push(
+              pdf.getPage(i).then(function (page) {
+                return page.getTextContent().then(function (content) {
+                  return content.items.map(item => item.str).join(' ');
+                });
+              })
+            );
+          }
+
+          Promise.all(pages).then(function (texts) {
+            const finalText = texts.join('\n\n');
+            document.getElementById('outputText').textContent = finalText;
+            document.getElementById('hiddenText').value = finalText;
+          });
+        });
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    // Copy Text
+    function copyText() {
+      const text = document.getElementById('hiddenText');
+      text.style.display = 'block';
+      text.select();
+      document.execCommand('copy');
+      text.style.display = 'none';
+      alert('✅ Text copied to clipboard!');
+    }
+
+    // Download Text
+    function downloadText() {
+      const content = document.getElementById('outputText').textContent;
+      const blob = new Blob([content], { type: 'text/plain' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = "converted-text.txt";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    // Image to PDF
+    async function generatePDF() {
+      const files = document.getElementById('imageFiles').files;
+      if (!files.length) {
+        alert("Please select image(s) first.");
+        return;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF();
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const dataURL = await readFileAsDataURL(file);
+
+        const img = new Image();
+        img.src = dataURL;
+
+        await new Promise((resolve) => {
+          img.onload = function () {
+            const width = pdf.internal.pageSize.getWidth();
+            const height = pdf.internal.pageSize.getHeight();
+            pdf.addImage(img, 'JPEG', 0, 0, width, height);
+            if (i < files.length - 1) pdf.addPage();
+            resolve();
+          };
+        });
+      }
+
+      pdf.save('converted-images.pdf');
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          resolve(e.target.result);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+  </script>
+</body>
+</html>
